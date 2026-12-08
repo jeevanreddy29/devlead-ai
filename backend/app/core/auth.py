@@ -1,7 +1,9 @@
+from functools import lru_cache
 from typing import Any
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
+from jwt import PyJWKClient
 
 from app.core.config import Settings, get_settings
 from app.core.supabase_client import get_supabase_admin
@@ -19,21 +21,38 @@ class StaffUser:
         self.full_name = full_name
 
 
+@lru_cache
+def _get_jwk_client(jwks_url: str) -> PyJWKClient:
+    return PyJWKClient(jwks_url)
+
+
 def decode_supabase_jwt(token: str, settings: Settings) -> dict[str, Any]:
-    """Validate and decode a Supabase Auth JWT."""
-    if not settings.supabase_jwt_secret:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="SUPABASE_JWT_SECRET is not configured on the server.",
-        )
+    """Validate and decode a Supabase Auth JWT (supports ECC/JWKS and Legacy HS256)."""
     try:
-        payload = jwt.decode(
+        header = jwt.get_unverified_header(token)
+        alg = header.get("alg", "HS256")
+
+        if alg in ("ES256", "RS256") and settings.supabase_url:
+            jwks_url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+            signing_key = _get_jwk_client(jwks_url).get_signing_key_from_jwt(token)
+            return jwt.decode(
+                token,
+                signing_key.key,
+                algorithms=[alg],
+                audience="authenticated",
+            )
+
+        if not settings.supabase_jwt_secret:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="SUPABASE_JWT_SECRET is not configured for HS256 tokens.",
+            )
+        return jwt.decode(
             token,
             settings.supabase_jwt_secret,
             algorithms=["HS256"],
             audience="authenticated",
         )
-        return payload
     except jwt.ExpiredSignatureError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
