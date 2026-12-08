@@ -1,0 +1,78 @@
+[
+  {
+    "service_type": "ecommerce",
+    "title": "E-Commerce Platform Development",
+    "typical_budget_inr": "₹80,000 – ₹4,00,000+",
+    "typical_timeline_weeks": "4–10 weeks",
+    "tech_stack": ["React / Next.js", "FastAPI / Node.js", "PostgreSQL", "Razorpay / Stripe"],
+    "discovery_questions": [
+      "How many products/SKUs do you plan to launch with?",
+      "Do you need payment gateway integration (Razorpay/Stripe/UPI), inventory management, and order tracking?",
+      "Do you need a customer login portal and admin dashboard?"
+    ],
+    "keywords": ["ecommerce", "e-commerce", "online store", "shop", "clothing", "cart", "checkout", "payment gateway", "catalog"]
+  },
+  {
+    "service_type": "mobile_app",
+    "title": "Android & iOS Mobile App Development",
+    "typical_budget_inr": "₹1,50,000 – ₹8,00,000+",
+    "typical_timeline_weeks": "6–14 weeks",
+    "tech_stack": ["React Native / Flutter", "FastAPI", "Supabase / Firebase", "Push Notifications"],
+    "discovery_questions": [
+      "Do you need Android, iOS, or both platforms?",
+      "Will users need offline access, real-time chat, GPS tracking, or in-app payments?",
+      "Do you already have UI/UX designs or wireframes ready?"
+    ],
+    "keywords": ["android", "ios", "mobile app", "flutter", "react native", "play store", "app store", "apk"]
+  },
+  {
+    "service_type": "saas",
+    "title": "SaaS Product & Web Application Development",
+    "typical_budget_inr": "₹2,00,000 – ₹10,00,000+",
+    "typical_timeline_weeks": "8–16 weeks",
+    "tech_stack": ["React + TypeScript", "FastAPI", "PostgreSQL", "Multi-tenant Auth & Billing"],
+    "discovery_questions": [
+      "Who are your target users (B2B teams, consumers, or internal staff)?",
+      "Do you need multi-tenant workspaces, role-based access, and subscription billing?",
+      "Are you aiming for an MVP first or a full production launch?"
+    ],
+    "keywords": ["saas", "subscription", "dashboard", "portal", "multi-tenant", "b2b", "crm", "erp", "platform"]
+  },
+  {
+    "service_type": "ai_ml",
+    "title": "AI / ML & LLM Agent Applications",
+    "typical_budget_inr": "₹1,00,000 – ₹6,00,000+",
+    "typical_timeline_weeks": "3–8 weeks",
+    "tech_stack": ["Gemini / OpenAI APIs", "RAG (pgvector)", "FastAPI", "Tool-calling Agents"],
+    "discovery_questions": [
+      "What workflow do you want the AI to automate (customer support, sales qualification, document Q&A, or analytics)?",
+      "What data sources (PDFs, website, database, CRM) should the AI connect to?",
+      "Where will users interact with it (website widget, WhatsApp, or internal dashboard)?"
+    ],
+    "keywords": ["ai", "chatbot", "llm", "rag", "agent", "machine learning", "automation", "gpt", "gemini", "bot"]
+  },
+  {
+    "service_type": "website",
+    "title": "Business Website & Landing Pages",
+    "typical_budget_inr": "₹30,000 – ₹1,20,000",
+    "typical_timeline_weeks": "2–4 weeks",
+    "tech_stack": ["React / Next.js", "Tailwind CSS", "SEO & Analytics"],
+    "discovery_questions": [
+      "How many pages do you need and do you need a CMS to update content yourself?",
+      "Do you need lead capture forms, booking integration, or multilingual support?"
+    ],
+    "keywords": ["website", "landing page", "portfolio", "company site", "wordpress", "brochure", "seo"]
+  },
+  {
+    "service_type": "custom_software",
+    "title": "Custom Enterprise Software",
+    "typical_budget_inr": "₹2,50,000 – ₹15,00,000+",
+    "typical_timeline_weeks": "8–20 weeks",
+    "tech_stack": ["FastAPI", "React", "PostgreSQL", "Cloud Deployment"],
+    "discovery_questions": [
+      "What existing tools or manual processes is this software replacing?",
+      "How many concurrent users or integrations (ERP, accounting, APIs) are expected?"
+    ],
+    "keywords": ["custom software", "enterprise", "inventory", "billing", "internal tool", "workflow", "integration"]
+  }
+]
