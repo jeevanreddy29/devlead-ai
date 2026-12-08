@@ -60,3 +60,27 @@ Run the SQL migrations in your Supabase **SQL Editor** in order:
 cd backend
 uv run pytest -v
 ```
+
+---
+
+## Production Deployment (Render + Vercel)
+
+### 1. Backend on Render
+1. Go to [Render Dashboard](https://dashboard.render.com/) → **New +** → **Blueprint** (or **Web Service**) and connect `jeevanreddy29/devlead-ai`.
+2. Render automatically detects [`render.yaml`](./render.yaml) (`rootDir: backend`, `uv sync --frozen`, `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
+3. Set the secret environment variables in Render:
+   - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `GEMINI_API_KEY`
+   - `CORS_ORIGINS` (set to your Vercel URL, e.g. `https://devlead-ai.vercel.app`)
+
+### 2. Frontend on Vercel
+1. Go to [Vercel Dashboard](https://vercel.com/new) and import `jeevanreddy29/devlead-ai`.
+2. Set **Root Directory** to `frontend` (`frontend/vercel.json` handles React Router `/crm` rewrites).
+3. Add environment variables in Vercel:
+   - `VITE_API_BASE_URL` (your Render URL, e.g. `https://devlead-ai-api.onrender.com`)
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+4. Deploy!
+
