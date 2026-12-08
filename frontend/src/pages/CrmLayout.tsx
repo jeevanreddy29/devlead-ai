@@ -169,18 +169,35 @@ export function CrmLayout() {
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
-          <h1 className="text-lg font-semibold capitalize text-white">
-            {NAV_ITEMS.find((n) => n.key === activeTab)?.label}
-          </h1>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={loadAll}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              Refresh
-            </button>
+        <header className="flex flex-col gap-3 border-b border-slate-800 px-6 py-4">
+          <div className="flex items-center justify-between">
+            <h1 className="text-lg font-semibold capitalize text-white">
+              {NAV_ITEMS.find((n) => n.key === activeTab)?.label}
+            </h1>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={loadAll}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+                Refresh
+              </button>
+            </div>
+          </div>
+          <div className="flex gap-2 overflow-x-auto md:hidden">
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.key}
+                onClick={() => setActiveTab(item.key)}
+                className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                  activeTab === item.key
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-900 text-slate-400"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         </header>
 
