@@ -5,6 +5,7 @@ import {
   Bot,
   Calendar,
   LayoutDashboard,
+  LogOut,
   Mail,
   MessageSquare,
   RefreshCw,
@@ -12,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { supabase } from "../lib/supabase";
 import type {
   AnalyticsSummary,
   Appointment,
@@ -60,6 +62,10 @@ export function CrmLayout() {
   const [settings, setSettings] = useState<CompanySettings | null>(null);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -80,10 +86,41 @@ export function CrmLayout() {
       setFollowUps(fu);
       setAnalytics(an);
       setSettings(st);
+      setAuthRequired(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg.includes("401") || msg.toLowerCase().includes("token")) {
+        setAuthRequired(true);
+      }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  async function handleStaffLogin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) {
+      setLoginError("Supabase client is not configured in frontend/.env");
+      return;
+    }
+    setLoginError(null);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: loginEmail,
+      password: loginPassword,
+    });
+    if (error) {
+      setLoginError(error.message);
+      return;
+    }
+    await loadAll();
+  }
+
+  async function handleSignOut() {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    await loadAll();
+  }
 
   useEffect(() => {
     loadAll();
@@ -165,6 +202,15 @@ export function CrmLayout() {
         >
           ← Public Website & Chat
         </Link>
+        {supabase && (
+          <button
+            onClick={handleSignOut}
+            className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 px-3 py-2 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign Out
+          </button>
+        )}
       </aside>
 
       {/* Main Content */}
@@ -202,6 +248,49 @@ export function CrmLayout() {
         </header>
 
         <main className="flex-1 p-6">
+          {authRequired ? (
+            <form
+              onSubmit={handleStaffLogin}
+              className="mx-auto mt-12 max-w-sm space-y-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-6"
+            >
+              <h2 className="text-lg font-semibold text-white">CRM Staff Sign In</h2>
+              <p className="text-xs text-slate-400">
+                Sign in with your Supabase Auth staff account to access DevLead CRM.
+              </p>
+              {loginError && (
+                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                  {loginError}
+                </div>
+              )}
+              <div>
+                <label className="text-xs text-slate-400">Email</label>
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-400">Password</label>
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-medium text-white hover:bg-indigo-500"
+              >
+                Sign In
+              </button>
+            </form>
+          ) : (
+            <>
           {activeTab === "dashboard" && (
             <DashboardTab
               analytics={analytics}
@@ -241,6 +330,8 @@ export function CrmLayout() {
           {activeTab === "analytics" && <AnalyticsTab analytics={analytics} />}
           {activeTab === "settings" && (
             <SettingsTab settings={settings} onSave={handleSaveSettings} />
+          )}
+            </>
           )}
         </main>
       </div>
