@@ -7,6 +7,18 @@ interface Props {
 }
 
 export function AppointmentsTab({ appointments, onUpdateStatus }: Props) {
+  if (appointments.length === 0) {
+    return (
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center">
+        <Calendar className="mx-auto mb-3 h-8 w-8 text-slate-500" />
+        <h3 className="text-sm font-semibold text-white">No Consultations Scheduled</h3>
+        <p className="mt-1 text-xs text-slate-400">
+          When a qualified visitor books a consultation from the AI chat widget, it will appear here.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {appointments.map((appt) => (

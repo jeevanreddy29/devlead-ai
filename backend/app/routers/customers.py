@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.core.auth import StaffUser, get_current_staff
+from app.core.auth import StaffUser, get_current_staff, require_roles
 from app.core.config import get_settings
 from app.core.demo_store import demo_store
 from app.core.supabase_client import get_supabase_admin
@@ -36,7 +36,7 @@ def list_customers(
 @router.post("", response_model=CustomerResponse, status_code=status.HTTP_201_CREATED)
 def create_customer(
     payload: CustomerCreate,
-    _: StaffUser = Depends(get_current_staff),
+    _: StaffUser = Depends(require_roles("admin", "sales")),
 ) -> CustomerResponse:
     settings = get_settings()
     if settings.demo_mode and not settings.has_supabase:
@@ -78,7 +78,7 @@ def get_customer(
 def update_customer(
     customer_id: str,
     payload: CustomerUpdate,
-    _: StaffUser = Depends(get_current_staff),
+    _: StaffUser = Depends(require_roles("admin", "sales")),
 ) -> CustomerResponse:
     updates = payload.model_dump(exclude_unset=True)
     if not updates:

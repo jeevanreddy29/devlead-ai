@@ -1,3 +1,4 @@
+import { BarChart3 } from "lucide-react";
 import type { AnalyticsSummary } from "../../types/crm";
 
 interface Props {
@@ -5,7 +6,17 @@ interface Props {
 }
 
 export function AnalyticsTab({ analytics }: Props) {
-  if (!analytics) return null;
+  if (!analytics) {
+    return (
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center">
+        <BarChart3 className="mx-auto mb-3 h-8 w-8 text-slate-500" />
+        <h3 className="text-sm font-semibold text-white">Analytics Unavailable</h3>
+        <p className="mt-1 text-xs text-slate-400">
+          Sign in or refresh once leads are recorded to view pipeline metrics.
+        </p>
+      </div>
+    );
+  }
 
   const services = Object.entries(analytics.by_service);
   const maxServiceCount = Math.max(1, ...services.map(([, v]) => v));
@@ -39,22 +50,26 @@ export function AnalyticsTab({ analytics }: Props) {
         <h2 className="mb-4 text-sm font-semibold text-white">
           Enquiries by Service Category
         </h2>
-        <div className="space-y-3">
-          {services.map(([svc, count]) => (
-            <div key={svc}>
-              <div className="mb-1 flex justify-between text-xs">
-                <span className="capitalize text-slate-300">{svc.replace("_", " ")}</span>
-                <span className="font-semibold text-white">{count}</span>
+        {services.length === 0 ? (
+          <p className="text-xs text-slate-400">No service enquiries recorded yet.</p>
+        ) : (
+          <div className="space-y-3">
+            {services.map(([svc, count]) => (
+              <div key={svc}>
+                <div className="mb-1 flex justify-between text-xs">
+                  <span className="capitalize text-slate-300">{svc.replace("_", " ")}</span>
+                  <span className="font-semibold text-white">{count}</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-indigo-500"
+                    style={{ width: `${(count / maxServiceCount) * 100}%` }}
+                  />
+                </div>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full rounded-full bg-indigo-500"
-                  style={{ width: `${(count / maxServiceCount) * 100}%` }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

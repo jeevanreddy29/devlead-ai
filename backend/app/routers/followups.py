@@ -3,9 +3,10 @@ import uuid
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from google import genai
+import httpx
 from pydantic import BaseModel
 
-from app.core.auth import StaffUser, get_current_staff
+from app.core.auth import StaffUser, get_current_staff, require_roles
 from app.core.config import Settings, get_settings
 from app.core.demo_store import demo_store
 from app.core.supabase_client import get_supabase_admin
@@ -38,7 +39,7 @@ def list_followups(
 @router.post("/draft", status_code=status.HTTP_201_CREATED)
 def draft_followup(
     payload: DraftFollowUpRequest,
-    staff: StaffUser = Depends(get_current_staff),
+    staff: StaffUser = Depends(require_roles("admin", "sales")),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Generate a personalized follow-up draft for a lead using Gemini (with fallback)."""
@@ -119,29 +120,115 @@ def draft_followup(
     )
 
 
+def _send_via_resend(
+    api_key: str,
+    from_addr: str,
+    to_email: str,
+    subject: str,
+    body: str,
+) -> None:
+    resp = httpx.post(
+        "https://api.resend.com/emails",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json={
+            "from": from_addr,
+            "to": [to_email],
+            "subject": subject,
+            "text": body,
+        },
+        timeout=15.0,
+    )
+    if resp.status_code >= 400:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Email delivery failed ({resp.status_code}): {resp.text}",
+        )
+
+
 @router.post("/{followup_id}/send")
 def send_followup(
     followup_id: str,
-    _: StaffUser = Depends(get_current_staff),
+    staff: StaffUser = Depends(require_roles("admin", "sales")),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     now = datetime.now(timezone.utc).isoformat()
+    delivery_mode = "dry_run"
+
     if settings.demo_mode and not settings.has_supabase:
-        for f in demo_store.follow_ups:
-            if f["id"] == followup_id:
-                f["status"] = "sent"
-                f["sent_at"] = now
-                f["updated_at"] = now
-                return f
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Follow-up not found.")
+        followup = next((f for f in demo_store.follow_ups if f["id"] == followup_id), None)
+        if not followup:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Follow-up not found.")
+        if settings.resend_api_key:
+            cust = next(
+                (c for c in demo_store.customers if c["id"] == followup.get("customer_id")),
+                None,
+            )
+            if not cust or not cust.get("email"):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Customer has no email address for delivery.",
+                )
+            _send_via_resend(
+                settings.resend_api_key,
+                settings.email_from,
+                cust["email"],
+                followup.get("subject") or "Follow-up from DevLead AI",
+                followup["message_body"],
+            )
+            delivery_mode = "resend"
+
+        followup["status"] = "sent"
+        followup["sent_at"] = now
+        followup["updated_at"] = now
+        demo_store.activities.append(
+            {
+                "id": str(uuid.uuid4()),
+                "lead_id": followup["lead_id"],
+                "customer_id": followup.get("customer_id"),
+                "actor_type": "staff",
+                "actor_id": staff.id,
+                "action": "followup_sent",
+                "details_json": {"delivery_mode": delivery_mode},
+                "created_at": now,
+            }
+        )
+        return {**followup, "delivery_mode": delivery_mode}
 
     supabase = get_supabase_admin()
+    f_res = supabase.table("follow_ups").select("*").eq("id", followup_id).limit(1).execute()
+    if not f_res.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Follow-up not found.")
+    followup = f_res.data[0]
+
+    if settings.resend_api_key:
+        cust_email = None
+        if followup.get("customer_id"):
+            c_res = (
+                supabase.table("customers")
+                .select("email")
+                .eq("id", followup["customer_id"])
+                .limit(1)
+                .execute()
+            )
+            cust_email = c_res.data[0].get("email") if c_res.data else None
+        if not cust_email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Customer has no email address for delivery.",
+            )
+        _send_via_resend(
+            settings.resend_api_key,
+            settings.email_from,
+            cust_email,
+            followup.get("subject") or "Follow-up from DevLead AI",
+            followup["message_body"],
+        )
+        delivery_mode = "resend"
+
     res = (
         supabase.table("follow_ups")
         .update({"status": "sent", "sent_at": now})
         .eq("id", followup_id)
         .execute()
     )
-    if not res.data:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Follow-up not found.")
-    return res.data[0]
+    return {**res.data[0], "delivery_mode": delivery_mode}

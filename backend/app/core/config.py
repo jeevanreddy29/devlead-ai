@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
 
+    # Outbound Email (optional Resend integration for Follow-ups)
+    resend_api_key: str = ""
+    email_from: str = "DevLead AI <sales@devlead.ai>"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

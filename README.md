@@ -1,6 +1,9 @@
 # DevLead AI — Virtual Sales Assistant & CRM
 
-**DevLead AI** is an AI-powered virtual sales assistant and CRM built for software development agencies. It engages website visitors, understands project requirements (Websites, E-commerce, Android/iOS Apps, SaaS, AI/ML, Custom Software), qualifies leads as **Hot / Warm / Cold**, books consultations, and syncs everything into a 7-page CRM dashboard.
+**Live App**: [https://devlead-ai.vercel.app](https://devlead-ai.vercel.app/)  
+**CRM Dashboard**: [https://devlead-ai.vercel.app/crm](https://devlead-ai.vercel.app/crm)
+
+**DevLead AI** is an AI-powered virtual sales assistant and CRM built for software development companies. It engages website visitors, extracts structured project requirements (Websites, E-commerce, Android/iOS Apps, SaaS, AI/ML, Custom Software), scores leads transparently as **Hot / Warm / Cold**, restores returning customer conversations, prevents appointment double-booking, and syncs everything into a 7-page role-protected CRM dashboard.
 
 ---
 
@@ -10,17 +13,29 @@
 flowchart LR
     V["Website Visitor"] --> W["React + Vite Chat Widget"]
     S["CRM Staff"] --> D["React + Vite 7-Page CRM"]
-    W --> API["FastAPI Backend"]
-    D -->|Supabase Auth JWT| API
-    API --> AI["Gemini 2.5 Flash + RAG + Pydantic"]
+    W -->|"Rate-limited + Consent"| API["FastAPI Backend"]
+    D -->|"Supabase Auth JWT (ECC/JWKS + RBAC)"| API
+    API --> ORCH["4-Stage SalesWorkflowOrchestrator"]
+    ORCH --> A1["Lead Understanding (Gemini + RAG)"]
+    ORCH --> A2["Qualification Agent (Rule Scoring)"]
+    ORCH --> A3["Communication Agent (Gemini)"]
+    ORCH --> A4["Appointment Agent (Overlap Check)"]
     API --> DB["Supabase PostgreSQL + RLS"]
 ```
 
-### Tech Stack
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, Lucide Icons
-- **Backend**: FastAPI, Pydantic v2, `uv`, PyJWT
-- **AI Engine**: Google Gemini (`google-genai`) with Structured Outputs, Service Knowledge RAG (`services.json`), and Transparent Lead Scoring
-- **Database & Auth**: Supabase PostgreSQL (8+ tables with Row-Level Security) + Supabase Auth
+### Key Engineering Highlights
+- **4-Stage AI Workflow Orchestrator** (`backend/app/ai/orchestrator.py`): Coordinates Lead Understanding (Gemini Structured Outputs + Service Knowledge RAG), Transparent Rule-Based Qualification (0–100 score + human-readable rationale), Communication, and Appointment Readiness.
+- **Returning Customer Continuity**: Automatically restores active conversation history on page reload (`GET /api/v1/chat/visitor/{visitor_token}/active`), verifies conversation ownership, and deduplicates returning customers by email.
+- **Appointment Conflict Prevention**: Enforces time-range overlap checks in the API and a partial unique index in PostgreSQL (`003_security_and_booking_constraints.sql`).
+- **Security & RBAC**: Supabase Auth (ECC P-256 JWKS + Legacy HS256), Row-Level Security (RLS), role-based guards (`admin`, `sales`, `viewer`), explicit visitor consent tracking, and sliding-window rate limiting.
+- **Follow-up Delivery**: Supports real outbound email delivery via Resend (`RESEND_API_KEY`) with safe `dry_run` fallback for local development.
+
+---
+
+## Tech Stack
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, Lucide Icons (deployed on **Vercel**)
+- **Backend**: FastAPI, Pydantic v2, `uv`, PyJWT, `google-genai` (deployed on **Render**)
+- **Database & Auth**: Supabase PostgreSQL (10 tables with RLS) + Supabase Auth
 
 ---
 
@@ -30,8 +45,7 @@ flowchart LR
 ```bash
 cd backend
 cp .env.example .env
-# Add your free GEMINI_API_KEY (from Google AI Studio) and Supabase keys
-# Or leave DEMO_MODE=true to test locally with seeded in-memory data
+# Add your GEMINI_API_KEY and Supabase keys (or leave DEMO_MODE=true for local seeded data)
 uv sync
 uv run uvicorn app.main:app --reload --port 8000
 ```
@@ -52,6 +66,7 @@ Open **http://localhost:5173** for the Public Website + AI Chatbot, and **http:/
 Run the SQL migrations in your Supabase **SQL Editor** in order:
 1. `supabase/migrations/001_initial_schema.sql`
 2. `supabase/migrations/002_followups_and_settings.sql`
+3. `supabase/migrations/003_security_and_booking_constraints.sql`
 
 ---
 
@@ -66,21 +81,11 @@ uv run pytest -v
 ## Production Deployment (Render + Vercel)
 
 ### 1. Backend on Render
-1. Go to [Render Dashboard](https://dashboard.render.com/) → **New +** → **Blueprint** (or **Web Service**) and connect `jeevanreddy29/devlead-ai`.
-2. Render automatically detects [`render.yaml`](./render.yaml) (`rootDir: backend`, `uv sync --frozen`, `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
-3. Set the secret environment variables in Render:
-   - `SUPABASE_URL`
-   - `SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `GEMINI_API_KEY`
-   - `CORS_ORIGINS` (set to your Vercel URL, e.g. `https://devlead-ai.vercel.app`)
+1. Go to [Render Dashboard](https://dashboard.render.com/) → **New +** → **Web Service** (or **Blueprint**) and connect `jeevanreddy29/devlead-ai`.
+2. Set Root Directory to `backend`, Build Command `pip install uv && uv sync --frozen`, Start Command `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
+3. Set environment variables: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `DEMO_MODE=false`, and `CORS_ORIGINS=https://devlead-ai.vercel.app` (plus optional `RESEND_API_KEY`).
 
 ### 2. Frontend on Vercel
 1. Go to [Vercel Dashboard](https://vercel.com/new) and import `jeevanreddy29/devlead-ai`.
 2. Set **Root Directory** to `frontend` (`frontend/vercel.json` handles React Router `/crm` rewrites).
-3. Add environment variables in Vercel:
-   - `VITE_API_BASE_URL` (your Render URL, e.g. `https://devlead-ai-api.onrender.com`)
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-4. Deploy!
-
+3. Add `VITE_API_BASE_URL` (your Render URL), `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY`, then deploy.

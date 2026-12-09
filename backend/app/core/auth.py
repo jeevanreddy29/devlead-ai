@@ -119,3 +119,17 @@ def get_current_staff(
         role=profile["role"],
         full_name=profile["full_name"],
     )
+
+
+def require_roles(*allowed_roles: str):
+    """Dependency factory enforcing RBAC on CRM endpoints."""
+
+    def _role_guard(staff: StaffUser = Depends(get_current_staff)) -> StaffUser:
+        if staff.role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Role '{staff.role}' lacks permission for this action.",
+            )
+        return staff
+
+    return _role_guard

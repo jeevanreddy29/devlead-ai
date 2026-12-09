@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.core.auth import StaffUser, get_current_staff
+from app.core.auth import StaffUser, get_current_staff, require_roles
 from app.core.config import Settings, get_settings
 from app.core.demo_store import demo_store
 from app.core.supabase_client import get_supabase_admin
@@ -40,7 +40,7 @@ def get_company_settings(
 @router.patch("")
 def update_company_settings(
     payload: CompanySettingsUpdate,
-    _: StaffUser = Depends(get_current_staff),
+    _: StaffUser = Depends(require_roles("admin")),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     updates = payload.model_dump(exclude_unset=True)

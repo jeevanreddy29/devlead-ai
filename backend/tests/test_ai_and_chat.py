@@ -1,7 +1,9 @@
+from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 
 from app.ai.extractor import extract_requirements
 from app.ai.qualifier import qualify_lead
+from app.core.auth import StaffUser, get_current_staff
 from app.core.config import Settings, get_settings
 from app.core.demo_store import demo_store
 from app.main import app
@@ -97,5 +99,95 @@ def test_end_to_end_chat_booking_and_analytics() -> None:
         assert draft["status"] == "draft"
         sent = client.post(f"/api/v1/followups/{draft['id']}/send").json()
         assert sent["status"] == "sent"
+        assert sent["delivery_mode"] == "dry_run"
+
+        # 6. Returning visitor restores conversation history
+        restored = client.get("/api/v1/chat/visitor/vis-e2e-001/active")
+        assert restored.status_code == 200
+        restored_data = restored.json()
+        assert restored_data["conversation_id"] == data["conversation_id"]
+        assert len(restored_data["messages"]) >= 2
+
+        # 7. Ownership check: another visitor cannot hijack conversation_id
+        hijack = client.post(
+            "/api/v1/chat/message",
+            json={
+                "visitor_token": "vis-other-999",
+                "conversation_id": data["conversation_id"],
+                "message": "Trying to access another conversation",
+            },
+        )
+        assert hijack.status_code == 403
+
+        # 8. Overlap check: booking 15 mins after an existing 30-min slot returns 409
+        overlap_dt = (
+            datetime.fromisoformat(chosen.replace("Z", "+00:00")) + timedelta(minutes=15)
+        ).isoformat()
+        overlap_res = client.post(
+            "/api/v1/appointments/book",
+            json={"lead_id": lead_id, "scheduled_at": overlap_dt, "duration_mins": 30},
+        )
+        assert overlap_res.status_code == 409
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_duplicate_customer_email_links_existing_customer() -> None:
+    demo_store.reset()
+    app.dependency_overrides[get_settings] = get_demo_settings
+    client = TestClient(app)
+    try:
+        initial_count = len(demo_store.customers)
+        # Existing demo customer Rahul has email rahul@urbanthreads.in
+        res = client.post(
+            "/api/v1/chat/message",
+            json={
+                "visitor_token": "vis-new-device-rahul",
+                "message": "Hi, I need a mobile app. Email: rahul@urbanthreads.in",
+                "consent_given": True,
+            },
+        )
+        assert res.status_code == 200
+        assert len(demo_store.customers) == initial_count
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_rbac_role_enforcement() -> None:
+    demo_store.reset()
+    app.dependency_overrides[get_settings] = get_demo_settings
+    client = TestClient(app)
+    try:
+        # Viewer cannot update settings or leads
+        app.dependency_overrides[get_current_staff] = lambda: StaffUser(
+            "u-view", "viewer@devlead.ai", "viewer", "Viewer"
+        )
+        assert client.patch("/api/v1/settings", json={"company_name": "Hack"}).status_code == 403
+        assert (
+            client.patch(
+                f"/api/v1/leads/{demo_store.leads[0]['id']}",
+                json={"status": "won"},
+            ).status_code
+            == 403
+        )
+
+        # Sales can update leads but cannot update admin settings
+        app.dependency_overrides[get_current_staff] = lambda: StaffUser(
+            "u-sales", "sales@devlead.ai", "sales", "Sales"
+        )
+        assert client.patch("/api/v1/settings", json={"company_name": "Hack"}).status_code == 403
+        assert (
+            client.patch(
+                f"/api/v1/leads/{demo_store.leads[0]['id']}",
+                json={"status": "won"},
+            ).status_code
+            == 200
+        )
+
+        # Admin can update settings
+        app.dependency_overrides[get_current_staff] = lambda: StaffUser(
+            "u-admin", "admin@devlead.ai", "admin", "Admin"
+        )
+        assert client.patch("/api/v1/settings", json={"company_name": "DevLead Pro"}).status_code == 200
     finally:
         app.dependency_overrides.clear()

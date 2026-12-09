@@ -2,8 +2,8 @@ from datetime import datetime, timezone
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.core.auth import StaffUser, get_current_staff
-from app.core.config import get_settings
+from app.core.auth import StaffUser, get_current_staff, require_roles
+from app.core.config import Settings, get_settings
 from app.core.demo_store import demo_store
 from app.core.supabase_client import get_supabase_admin
 from app.schemas.crm import LeadCreate, LeadResponse, LeadStatus, LeadTemperature, LeadUpdate
@@ -18,8 +18,8 @@ def list_leads(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     _: StaffUser = Depends(get_current_staff),
+    settings: Settings = Depends(get_settings),
 ) -> list[LeadResponse]:
-    settings = get_settings()
     if settings.demo_mode and not settings.has_supabase:
         rows = demo_store.leads
         if temperature:
@@ -42,9 +42,9 @@ def list_leads(
 @router.post("", response_model=LeadResponse, status_code=status.HTTP_201_CREATED)
 def create_lead(
     payload: LeadCreate,
-    staff: StaffUser = Depends(get_current_staff),
+    staff: StaffUser = Depends(require_roles("admin", "sales")),
+    settings: Settings = Depends(get_settings),
 ) -> LeadResponse:
-    settings = get_settings()
     if settings.demo_mode and not settings.has_supabase:
         now = datetime.now(timezone.utc).isoformat()
         lead = {
@@ -89,8 +89,8 @@ def create_lead(
 def get_lead(
     lead_id: str,
     _: StaffUser = Depends(get_current_staff),
+    settings: Settings = Depends(get_settings),
 ) -> LeadResponse:
-    settings = get_settings()
     if settings.demo_mode and not settings.has_supabase:
         for row in demo_store.leads:
             if row["id"] == lead_id:
@@ -132,13 +132,13 @@ def get_lead_activities(
 def update_lead(
     lead_id: str,
     payload: LeadUpdate,
-    staff: StaffUser = Depends(get_current_staff),
+    staff: StaffUser = Depends(require_roles("admin", "sales")),
+    settings: Settings = Depends(get_settings),
 ) -> LeadResponse:
     updates = payload.model_dump(exclude_unset=True)
     if not updates:
-        return get_lead(lead_id)
+        return get_lead(lead_id, staff, settings)
 
-    settings = get_settings()
     if settings.demo_mode and not settings.has_supabase:
         for lead in demo_store.leads:
             if lead["id"] == lead_id:
