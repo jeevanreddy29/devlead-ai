@@ -39,9 +39,9 @@ ALTER TABLE public.appointments
 ALTER TABLE public.appointments
     ADD CONSTRAINT excl_appointments_no_overlap
     EXCLUDE USING gist (
-        tstzrange(
-            scheduled_at,
-            scheduled_at + (duration_mins || ' minutes')::interval,
+        tsrange(
+            scheduled_at AT TIME ZONE 'UTC',
+            (scheduled_at AT TIME ZONE 'UTC') + (duration_mins * interval '1 minute'),
             '[)'
         ) WITH &&
     )
