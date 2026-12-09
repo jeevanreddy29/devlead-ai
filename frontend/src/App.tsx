@@ -1,6 +1,8 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { supabase } from "./lib/supabase";
 import { PublicWebsite } from "./pages/PublicWebsite";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
@@ -17,10 +19,37 @@ import {
   TermsPage,
 } from "./pages/InfoPages";
 
+function RouterEffects() {
+  const { pathname, hash } = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (hash.includes("type=recovery") && pathname !== "/reset-password") {
+      navigate(`/reset-password${hash}`, { replace: true });
+    }
+    if (!supabase) return;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY" && window.location.pathname !== "/reset-password") {
+        navigate("/reset-password", { replace: true });
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [hash, pathname, navigate]);
+
+  return null;
+}
+
 export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <RouterEffects />
         <Routes>
           {/* Public Customer-Facing Pages */}
           <Route path="/" element={<PublicWebsite />} />

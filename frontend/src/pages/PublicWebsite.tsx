@@ -79,7 +79,7 @@ export function PublicWebsite() {
           </div>
         </div>
 
-        <div className="min-w-0 lg:sticky lg:top-24 lg:col-span-6">
+        <div className="min-w-0 lg:col-span-6">
           <ChatWidget />
         </div>
       </main>
