@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { CheckCircle2, UserPlus } from "lucide-react";
 import { Navbar } from "../components/Navbar";
 import { Footer } from "../components/Footer";
 import { supabase } from "../lib/supabase";
+import { apiFetch } from "../lib/api";
 
 export function SignupPage() {
+  const navigate = useNavigate();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,7 +24,7 @@ export function SignupPage() {
     setError(null);
     setLoading(true);
 
-    const { error: signUpErr } = await supabase.auth.signUp({
+    const { data, error: signUpErr } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -31,11 +33,26 @@ export function SignupPage() {
       },
     });
 
-    setLoading(false);
     if (signUpErr) {
+      setLoading(false);
       setError(signUpErr.message);
       return;
     }
+
+    if (data.session) {
+      const visitorToken = localStorage.getItem("devlead_visitor_token");
+      if (visitorToken) {
+        await apiFetch("/api/v1/customers/me/link-visitor", {
+          method: "POST",
+          body: JSON.stringify({ visitor_token: visitorToken }),
+        }).catch(() => {});
+      }
+      setLoading(false);
+      navigate("/portal");
+      return;
+    }
+
+    setLoading(false);
     setCreated(true);
   }
 
