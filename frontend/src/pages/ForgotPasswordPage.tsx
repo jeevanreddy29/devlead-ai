@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { KeyRound } from "lucide-react";
 import { Navbar } from "../components/Navbar";
 import { Footer } from "../components/Footer";
 import { supabase } from "../lib/supabase";
 
 export function ForgotPasswordPage() {
+  const [searchParams] = useSearchParams();
+  const isCrm = searchParams.get("next") === "crm";
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -14,8 +16,9 @@ export function ForgotPasswordPage() {
     e.preventDefault();
     if (!supabase) return;
     setError(null);
+    const redirectPath = isCrm ? "/reset-password?next=crm" : "/reset-password";
     const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
+      redirectTo: `${window.location.origin}${redirectPath}`,
     });
     if (err) {
       setError(err.message);
@@ -71,8 +74,11 @@ export function ForgotPasswordPage() {
             Send Reset Link
           </button>
 
-          <Link to="/login" className="block text-center text-xs text-indigo-400 hover:underline">
-            ← Back to Login
+          <Link
+            to={isCrm ? "/crm/login" : "/login"}
+            className="block text-center text-xs text-indigo-400 hover:underline"
+          >
+            ← Back to {isCrm ? "Staff Login" : "Login"}
           </Link>
         </form>
       </main>

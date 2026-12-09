@@ -82,7 +82,7 @@ export function CrmLoginPage() {
           <div>
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-slate-300">Password</label>
-              <Link to="/forgot-password" className="text-xs text-indigo-400 hover:underline">
+              <Link to="/forgot-password?next=crm" className="text-xs text-indigo-400 hover:underline">
                 Forgot password?
               </Link>
             </div>

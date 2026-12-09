@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, KeyRound } from "lucide-react";
 import { Navbar } from "../components/Navbar";
 import { Footer } from "../components/Footer";
+import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../lib/supabase";
 
 export function ResetPasswordPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { refreshStaffProfile } = useAuth();
+  const isCrmParam = searchParams.get("next") === "crm";
+  const [targetRoute, setTargetRoute] = useState(isCrmParam ? "/crm" : "/login");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [ready, setReady] = useState(false);
@@ -49,8 +54,11 @@ export function ResetPasswordPage() {
       setError(updateErr.message);
       return;
     }
+    const staff = await refreshStaffProfile();
+    const dest = isCrmParam || staff ? "/crm" : "/login";
+    setTargetRoute(dest);
     setDone(true);
-    setTimeout(() => navigate("/login"), 2000);
+    setTimeout(() => navigate(dest), 1500);
   }
 
   return (
@@ -62,13 +70,14 @@ export function ResetPasswordPage() {
             <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
             <h1 className="text-xl font-bold text-white">Password Updated</h1>
             <p className="text-sm text-slate-300">
-              Your password has been reset. Redirecting to login...
+              Your password has been reset. Redirecting to{" "}
+              {targetRoute === "/crm" ? "CRM Dashboard" : "Login"}...
             </p>
             <Link
-              to="/login"
+              to={targetRoute}
               className="inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white"
             >
-              Go to Login
+              {targetRoute === "/crm" ? "Go to CRM Dashboard" : "Go to Login"}
             </Link>
           </div>
         ) : (
