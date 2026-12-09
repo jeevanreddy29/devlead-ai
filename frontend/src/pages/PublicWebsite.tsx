@@ -43,24 +43,24 @@ export function PublicWebsite() {
     <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
       <Navbar />
 
-      <main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-12 px-6 py-12 lg:grid-cols-12 lg:items-start lg:py-16">
-        <div className="space-y-8 lg:col-span-6">
+      <main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-8 px-4 py-8 sm:px-6 lg:grid-cols-12 lg:items-start lg:gap-10 lg:py-10">
+        <div className="space-y-6 lg:col-span-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-1.5 text-xs font-medium text-indigo-300">
             <Sparkles className="h-3.5 w-3.5" />
             Powered by Gemini AI + Supabase PostgreSQL
           </div>
 
-          <h1 className="text-4xl font-bold tracking-tight text-white sm:text-5xl">
+          <h1 className="text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">
             Turn Software Enquiries Into Qualified Consultations Automatically
           </h1>
 
-          <p className="text-lg leading-relaxed text-slate-400">
+          <p className="text-base leading-relaxed text-slate-400">
             Tell our AI sales assistant what you want to build. DevLead AI
             understands your requirements, calculates project fit, and books a
             consultation directly into our engineering CRM.
           </p>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             {SERVICES.map((svc) => {
               const Icon = svc.icon;
               return (
@@ -79,7 +79,7 @@ export function PublicWebsite() {
           </div>
         </div>
 
-        <div className="min-w-0 lg:col-span-6">
+        <div className="min-w-0 lg:sticky lg:top-24 lg:col-span-6">
           <ChatWidget />
         </div>
       </main>

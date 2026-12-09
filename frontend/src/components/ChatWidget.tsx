@@ -218,7 +218,7 @@ export function ChatWidget() {
       : "bg-sky-500/20 text-sky-300 border-sky-500/40";
 
   return (
-    <div className="flex h-[600px] w-full max-w-full flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
+    <div className="flex h-[540px] w-full max-w-full flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">

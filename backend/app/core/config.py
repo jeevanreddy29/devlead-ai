@@ -7,7 +7,7 @@ class Settings(BaseSettings):
 
     app_name: str = "DevLead AI API"
     app_env: str = "development"
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://devlead-ai.vercel.app"
     demo_mode: bool = False
 
     # Supabase
