@@ -14,6 +14,7 @@ interface AuthContextValue {
   user: User | null;
   session: Session | null;
   staffProfile: StaffProfile | null;
+  staffError: string | null;
   loading: boolean;
   refreshStaffProfile: () => Promise<StaffProfile | null>;
   signOut: () => Promise<void>;
@@ -23,6 +24,7 @@ const AuthContext = createContext<AuthContextValue>({
   user: null,
   session: null,
   staffProfile: null,
+  staffError: null,
   loading: true,
   refreshStaffProfile: async () => null,
   signOut: async () => {},
@@ -32,15 +34,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [staffProfile, setStaffProfile] = useState<StaffProfile | null>(null);
+  const [staffError, setStaffError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refreshStaffProfile = useCallback(async (): Promise<StaffProfile | null> => {
     try {
       const profile = await apiFetch<StaffProfile>("/api/v1/staff/me");
       setStaffProfile(profile);
+      setStaffError(null);
       return profile;
-    } catch {
+    } catch (err) {
       setStaffProfile(null);
+      const msg = err instanceof Error ? err.message : "Failed to verify staff profile";
+      setStaffError(msg);
       return null;
     }
   }, []);
@@ -100,7 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, session, staffProfile, loading, refreshStaffProfile, signOut }}
+      value={{ user, session, staffProfile, staffError, loading, refreshStaffProfile, signOut }}
     >
       {children}
     </AuthContext.Provider>

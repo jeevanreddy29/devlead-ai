@@ -10,7 +10,7 @@ type Mode = "login" | "forgot" | "set_new";
 
 export function CrmLoginPage() {
   const navigate = useNavigate();
-  const { refreshStaffProfile } = useAuth();
+  const { refreshStaffProfile, staffError } = useAuth();
   const [mode, setMode] = useState<Mode>(() =>
     window.location.hash.includes("type=recovery") ? "set_new" : "login"
   );
@@ -54,7 +54,13 @@ export function CrmLoginPage() {
     const staff = await refreshStaffProfile();
     setLoading(false);
     if (!staff) {
-      setError("This account is not registered as CRM staff. Contact an administrator.");
+      if (staffError && staffError.toLowerCase().includes("failed to fetch")) {
+        setError(
+          `Cannot reach backend API (${import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"}). Check VITE_API_BASE_URL in Vercel and CORS_ORIGINS in Render.`
+        );
+      } else {
+        setError(staffError || "This account is not registered as CRM staff. Contact an administrator.");
+      }
       await supabase.auth.signOut();
       return;
     }
