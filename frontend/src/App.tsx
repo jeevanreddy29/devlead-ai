@@ -28,14 +28,14 @@ function RouterEffects() {
   }, [pathname]);
 
   useEffect(() => {
-    if (hash.includes("type=recovery") && pathname !== "/reset-password") {
+    if (hash.includes("type=recovery") && pathname === "/") {
       navigate(`/reset-password${hash}`, { replace: true });
     }
     if (!supabase) return;
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY" && window.location.pathname !== "/reset-password") {
+      if (event === "PASSWORD_RECOVERY" && window.location.pathname === "/") {
         navigate("/reset-password", { replace: true });
       }
     });
