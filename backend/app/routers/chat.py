@@ -7,7 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from app.ai.orchestrator import orchestrator
-from app.core.auth import StaffUser, get_current_staff, require_roles
+from app.core.auth import (
+    StaffUser,
+    bearer_scheme,
+    decode_supabase_jwt,
+    get_current_staff,
+    require_roles,
+)
+from fastapi.security import HTTPAuthorizationCredentials
 from app.core.config import Settings, get_settings
 from app.core.demo_store import demo_store
 from app.core.supabase_client import get_supabase_admin
@@ -483,30 +490,45 @@ def send_chat_message(
             if ec_res.data:
                 existing_cust = ec_res.data[0]
         if existing_cust:
-            customer_id = existing_cust["id"]
+            if not existing_cust.get("auth_user_id"):
+                customer_id = existing_cust["id"]
         else:
-            cust = (
-                supabase.table("customers")
-                .insert(
-                    {
-                        "full_name": extracted.contact_name or "Website Prospect",
-                        "email": normalized_email,
-                        "phone": extracted.contact_phone,
-                        "company_name": extracted.company_name,
-                        "source": "web_chat",
-                    }
+            try:
+                cust = (
+                    supabase.table("customers")
+                    .insert(
+                        {
+                            "full_name": extracted.contact_name or "Website Prospect",
+                            "email": normalized_email,
+                            "phone": extracted.contact_phone,
+                            "company_name": extracted.company_name,
+                            "source": "web_chat",
+                        }
+                    )
+                    .execute()
+                    .data[0]
                 )
-                .execute()
-                .data[0]
-            )
-            customer_id = cust["id"]
+                customer_id = cust["id"]
+            except Exception:
+                # Concurrent insert race: re-fetch unverified record if present
+                if normalized_email:
+                    retry_res = (
+                        supabase.table("customers")
+                        .select("id, auth_user_id")
+                        .eq("email", normalized_email)
+                        .limit(1)
+                        .execute()
+                    )
+                    if retry_res.data and not retry_res.data[0].get("auth_user_id"):
+                        customer_id = retry_res.data[0]["id"]
 
-        supabase.table("visitors").update({"linked_customer_id": customer_id}).eq(
-            "id", visitor["id"]
-        ).execute()
-        supabase.table("conversations").update({"customer_id": customer_id}).eq(
-            "id", conv["id"]
-        ).execute()
+        if customer_id:
+            supabase.table("visitors").update({"linked_customer_id": customer_id}).eq(
+                "id", visitor["id"]
+            ).execute()
+            supabase.table("conversations").update({"customer_id": customer_id}).eq(
+                "id", conv["id"]
+            ).execute()
 
     supabase.table("leads").update(
         {
@@ -547,23 +569,92 @@ def send_chat_message(
 def get_chat_history(
     conversation_id: str,
     visitor_token: str | None = None,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     settings: Settings = Depends(get_settings),
 ) -> list[dict[str, Any]]:
+    """Retrieve messages for a conversation only if caller owns it (visitor_token) or is authenticated."""
+    is_authenticated_user = False
+    auth_sub: str | None = None
+    if credentials and credentials.credentials:
+        payload = decode_supabase_jwt(credentials.credentials, settings)
+        auth_sub = payload.get("sub")
+        is_authenticated_user = bool(auth_sub)
+    elif settings.demo_mode and not settings.has_supabase and not visitor_token:
+        # In local demo mode without visitor_token, staff inbox calls without bearer token
+        is_authenticated_user = True
+
+    if not visitor_token and not is_authenticated_user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Provide a valid visitor_token or authentication token.",
+        )
+
     if settings.demo_mode and not settings.has_supabase:
-        if visitor_token:
+        conv = next((c for c in demo_store.conversations if c["id"] == conversation_id), None)
+        if not conv:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
+        if visitor_token and not is_authenticated_user:
             visitor = next(
                 (v for v in demo_store.visitors if v["visitor_token"] == visitor_token),
                 None,
             )
-            conv = next((c for c in demo_store.conversations if c["id"] == conversation_id), None)
-            if conv and visitor and conv.get("visitor_id") != visitor["id"]:
+            if not visitor or conv.get("visitor_id") != visitor["id"]:
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
         return [
             m
             for m in sorted(demo_store.messages, key=lambda x: x["created_at"])
             if m["conversation_id"] == conversation_id
         ]
+
     supabase = get_supabase_admin()
+    conv_res = (
+        supabase.table("conversations")
+        .select("*")
+        .eq("id", conversation_id)
+        .limit(1)
+        .execute()
+    )
+    if not conv_res.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
+    conv = conv_res.data[0]
+
+    authorized = False
+    if visitor_token:
+        vis_res = (
+            supabase.table("visitors")
+            .select("id")
+            .eq("visitor_token", visitor_token)
+            .limit(1)
+            .execute()
+        )
+        if vis_res.data and conv.get("visitor_id") == vis_res.data[0]["id"]:
+            authorized = True
+
+    if not authorized and auth_sub:
+        staff_res = (
+            supabase.table("staff_profiles")
+            .select("id")
+            .eq("id", auth_sub)
+            .eq("is_active", True)
+            .limit(1)
+            .execute()
+        )
+        if staff_res.data:
+            authorized = True
+        elif conv.get("customer_id"):
+            cust_res = (
+                supabase.table("customers")
+                .select("auth_user_id")
+                .eq("id", conv["customer_id"])
+                .limit(1)
+                .execute()
+            )
+            if cust_res.data and cust_res.data[0].get("auth_user_id") == auth_sub:
+                authorized = True
+
+    if not authorized:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
     return (
         supabase.table("messages")
         .select("*")

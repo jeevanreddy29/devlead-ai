@@ -11,6 +11,7 @@ from app.routers import (
     health,
     leads,
     settings as settings_router,
+    staff,
     visitors,
 )
 
@@ -39,3 +40,4 @@ app.include_router(appointments.router)
 app.include_router(followups.router)
 app.include_router(analytics.router)
 app.include_router(settings_router.router)
+app.include_router(staff.router)

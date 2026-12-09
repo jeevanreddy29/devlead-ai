@@ -14,12 +14,13 @@ class OrchestratorOutput(BaseModel):
     qualification: QualificationResult
     reply: str
     offer_booking: bool
+    suggested_slots: list[dict[str, str]] = []
     matched_services: list[str]
     stages_executed: list[str]
 
 
 class SalesWorkflowOrchestrator:
-    """Coordinates Lead Understanding, Qualification, Communication, and Appointment readiness."""
+    """Coordinates Lead Understanding, Qualification, Communication, and Appointment scheduling."""
 
     def run(
         self,
@@ -30,6 +31,7 @@ class SalesWorkflowOrchestrator:
         known_name: str | None = None,
         known_email: str | None = None,
         known_phone: str | None = None,
+        available_slots: list[dict[str, str]] | None = None,
     ) -> OrchestratorOutput:
         stages: list[str] = []
 
@@ -59,18 +61,20 @@ class SalesWorkflowOrchestrator:
         reply = generate_sales_reply(history, latest_message, extracted, qualification)
         stages.append("communication")
 
-        # 4. Appointment Agent (Consultation Readiness Check)
+        # 4. Appointment Agent (Consultation Readiness & Slot Selection)
         offer_booking = (
             qualification.next_best_action == "offer_consultation"
             or qualification.score >= hot_threshold
         )
-        stages.append("appointment_readiness")
+        suggested_slots = (available_slots or [])[:4] if offer_booking else []
+        stages.append("appointment_agent")
 
         return OrchestratorOutput(
             extracted=extracted,
             qualification=qualification,
             reply=reply,
             offer_booking=offer_booking,
+            suggested_slots=suggested_slots,
             matched_services=[s["service_type"] for s in rag_services],
             stages_executed=stages,
         )

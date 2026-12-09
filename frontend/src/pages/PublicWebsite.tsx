@@ -1,15 +1,14 @@
-import { Link } from "react-router-dom";
 import {
-  Bot,
   Code2,
   Cpu,
   Globe,
-  LayoutDashboard,
   ShoppingCart,
   Smartphone,
   Sparkles,
 } from "lucide-react";
 import { ChatWidget } from "../components/ChatWidget";
+import { Navbar } from "../components/Navbar";
+import { Footer } from "../components/Footer";
 
 const SERVICES = [
   {
@@ -41,36 +40,10 @@ const SERVICES = [
 
 export function PublicWebsite() {
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      {/* Navbar */}
-      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
-              <Bot className="h-5 w-5" />
-            </div>
-            <div>
-              <span className="text-lg font-bold tracking-tight">DevLead AI</span>
-              <span className="ml-2 hidden rounded bg-indigo-500/15 px-2 py-0.5 text-[11px] font-medium text-indigo-300 sm:inline">
-                Virtual Sales Assistant
-              </span>
-            </div>
-          </div>
+    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
+      <Navbar />
 
-          <div className="flex items-center gap-3">
-            <Link
-              to="/crm"
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500"
-            >
-              <LayoutDashboard className="h-4 w-4" />
-              Open CRM Dashboard
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      {/* Hero + Live AI Chat Widget */}
-      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-12 px-6 py-12 lg:grid-cols-12 lg:items-start lg:py-16">
+      <main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-12 px-6 py-12 lg:grid-cols-12 lg:items-start lg:py-16">
         <div className="space-y-8 lg:col-span-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-1.5 text-xs font-medium text-indigo-300">
             <Sparkles className="h-3.5 w-3.5" />
@@ -106,10 +79,12 @@ export function PublicWebsite() {
           </div>
         </div>
 
-        <div className="lg:col-span-6">
+        <div className="min-w-0 lg:col-span-6">
           <ChatWidget />
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 }

@@ -158,10 +158,11 @@ def book_appointment(
             .data[0]
         )
     except Exception as exc:
-        if "duplicate" in str(exc).lower() or "unique" in str(exc).lower():
+        err_str = str(exc).lower()
+        if "duplicate" in err_str or "unique" in err_str or "exclusion" in err_str or "23p01" in err_str or "overlap" in err_str:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="This time slot was just booked. Please choose another.",
+                detail="This time slot overlaps an existing booking. Please choose another.",
             ) from exc
         raise
     return appt

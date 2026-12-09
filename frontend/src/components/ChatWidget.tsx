@@ -121,11 +121,6 @@ export function ChatWidget() {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
 
-    if (!consentGiven) {
-      setConsentGiven(true);
-      localStorage.setItem("devlead_consent", "true");
-    }
-
     setMessages((prev) => [
       ...prev,
       { id: crypto.randomUUID(), sender: "visitor", text: trimmed },
@@ -140,7 +135,7 @@ export function ChatWidget() {
           visitor_token: getVisitorToken(),
           conversation_id: forceNew ? null : conversationId,
           force_new: forceNew,
-          consent_given: true,
+          consent_given: consentGiven,
           message: trimmed,
         }),
       });

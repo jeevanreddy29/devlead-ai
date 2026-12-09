@@ -1,11 +1,14 @@
+from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any
+import uuid
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 from jwt import PyJWKClient
 
 from app.core.config import Settings, get_settings
+from app.core.demo_store import demo_store
 from app.core.supabase_client import get_supabase_admin
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -18,6 +21,16 @@ class StaffUser:
         self.id = user_id
         self.email = email
         self.role = role
+        self.full_name = full_name
+
+
+class CustomerUser:
+    """Authenticated customer account linked to Supabase Auth."""
+
+    def __init__(self, auth_user_id: str, customer_id: str, email: str, full_name: str | None):
+        self.auth_user_id = auth_user_id
+        self.customer_id = customer_id
+        self.email = email
         self.full_name = full_name
 
 
@@ -133,3 +146,104 @@ def require_roles(*allowed_roles: str):
         return staff
 
     return _role_guard
+
+
+def get_current_customer(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    settings: Settings = Depends(get_settings),
+) -> CustomerUser:
+    """Authenticate a registered customer via Supabase Auth and ensure a linked customer profile."""
+    if settings.demo_mode and not settings.has_supabase:
+        c = demo_store.customers[0]
+        return CustomerUser(
+            auth_user_id="demo-auth-customer-1",
+            customer_id=c["id"],
+            email=c.get("email") or "rahul@urbanthreads.in",
+            full_name=c.get("full_name"),
+        )
+
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing bearer authentication token.",
+        )
+
+    payload = decode_supabase_jwt(credentials.credentials, settings)
+    auth_user_id = payload.get("sub")
+    email = (payload.get("email") or "").lower()
+    full_name = (payload.get("user_metadata") or {}).get("full_name")
+    if not auth_user_id or not email:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token missing user identity claims.",
+        )
+
+    supabase = get_supabase_admin()
+    res = (
+        supabase.table("customers")
+        .select("*")
+        .eq("auth_user_id", auth_user_id)
+        .limit(1)
+        .execute()
+    )
+    if res.data:
+        cust = res.data[0]
+        return CustomerUser(
+            auth_user_id=auth_user_id,
+            customer_id=cust["id"],
+            email=cust.get("email") or email,
+            full_name=cust.get("full_name") or full_name,
+        )
+
+    # Link existing unverified customer row by verified email, or create new profile
+    by_email = (
+        supabase.table("customers")
+        .select("*")
+        .eq("email", email)
+        .limit(1)
+        .execute()
+    )
+    if by_email.data:
+        existing = by_email.data[0]
+        if existing.get("auth_user_id") and existing["auth_user_id"] != auth_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Email is already linked to another verified account.",
+            )
+        updated = (
+            supabase.table("customers")
+            .update({"auth_user_id": auth_user_id, "full_name": existing.get("full_name") or full_name})
+            .eq("id", existing["id"])
+            .execute()
+            .data[0]
+        )
+        return CustomerUser(
+            auth_user_id=auth_user_id,
+            customer_id=updated["id"],
+            email=email,
+            full_name=updated.get("full_name"),
+        )
+
+    now = datetime.now(timezone.utc).isoformat()
+    created = (
+        supabase.table("customers")
+        .insert(
+            {
+                "id": str(uuid.uuid4()),
+                "auth_user_id": auth_user_id,
+                "email": email,
+                "full_name": full_name or email.split("@")[0],
+                "source": "customer_signup",
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
+        .execute()
+        .data[0]
+    )
+    return CustomerUser(
+        auth_user_id=auth_user_id,
+        customer_id=created["id"],
+        email=email,
+        full_name=created.get("full_name"),
+    )

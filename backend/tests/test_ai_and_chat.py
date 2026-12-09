@@ -94,12 +94,16 @@ def test_end_to_end_chat_booking_and_analytics() -> None:
         assert summary["total_leads"] >= 4
         assert summary["scheduled_appointments"] >= 2
 
-        # 5. Follow-up draft & send
+        # 5. Follow-up draft & dry-run send (no RESEND_API_KEY configured)
         draft = client.post("/api/v1/followups/draft", json={"lead_id": lead_id}).json()
         assert draft["status"] == "draft"
         sent = client.post(f"/api/v1/followups/{draft['id']}/send").json()
-        assert sent["status"] == "sent"
+        assert sent["status"] == "dry_run"
         assert sent["delivery_mode"] == "dry_run"
+
+        # 5b. History authorization checks
+        assert client.get(f"/api/v1/chat/history/{data['conversation_id']}?visitor_token=wrong-vis").status_code == 403
+        assert client.get(f"/api/v1/chat/history/{data['conversation_id']}?visitor_token=vis-e2e-001").status_code == 200
 
         # 6. Returning visitor restores conversation history
         restored = client.get("/api/v1/chat/visitor/vis-e2e-001/active")
@@ -184,10 +188,22 @@ def test_rbac_role_enforcement() -> None:
             == 200
         )
 
-        # Admin can update settings
+        # Admin can update settings and invite staff
         app.dependency_overrides[get_current_staff] = lambda: StaffUser(
             "u-admin", "admin@devlead.ai", "admin", "Admin"
         )
         assert client.patch("/api/v1/settings", json={"company_name": "DevLead Pro"}).status_code == 200
+        assert (
+            client.post(
+                "/api/v1/staff/invite",
+                json={"email": "new@devlead.ai", "full_name": "New Sales", "role": "sales"},
+            ).status_code
+            == 201
+        )
+
+        # Customer portal endpoint works
+        portal = client.get("/api/v1/customers/me")
+        assert portal.status_code == 200
+        assert "leads" in portal.json()
     finally:
         app.dependency_overrides.clear()

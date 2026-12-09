@@ -176,9 +176,12 @@ def send_followup(
                 followup["message_body"],
             )
             delivery_mode = "resend"
+            followup["status"] = "sent"
+            followup["sent_at"] = now
+        else:
+            followup["status"] = "dry_run"
+            followup["sent_at"] = None
 
-        followup["status"] = "sent"
-        followup["sent_at"] = now
         followup["updated_at"] = now
         demo_store.activities.append(
             {
@@ -187,8 +190,8 @@ def send_followup(
                 "customer_id": followup.get("customer_id"),
                 "actor_type": "staff",
                 "actor_id": staff.id,
-                "action": "followup_sent",
-                "details_json": {"delivery_mode": delivery_mode},
+                "action": "followup_processed",
+                "details_json": {"delivery_mode": delivery_mode, "status": followup["status"]},
                 "created_at": now,
             }
         )
@@ -216,18 +219,25 @@ def send_followup(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Customer has no email address for delivery.",
             )
-        _send_via_resend(
-            settings.resend_api_key,
-            settings.email_from,
-            cust_email,
-            followup.get("subject") or "Follow-up from DevLead AI",
-            followup["message_body"],
-        )
+        try:
+            _send_via_resend(
+                settings.resend_api_key,
+                settings.email_from,
+                cust_email,
+                followup.get("subject") or "Follow-up from DevLead AI",
+                followup["message_body"],
+            )
+        except HTTPException:
+            supabase.table("follow_ups").update({"status": "failed"}).eq("id", followup_id).execute()
+            raise
         delivery_mode = "resend"
+        update_payload = {"status": "sent", "sent_at": now}
+    else:
+        update_payload = {"status": "dry_run", "sent_at": None}
 
     res = (
         supabase.table("follow_ups")
-        .update({"status": "sent", "sent_at": now})
+        .update(update_payload)
         .eq("id", followup_id)
         .execute()
     )

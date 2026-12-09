@@ -67,6 +67,11 @@ Run the SQL migrations in your Supabase **SQL Editor** in order:
 1. `supabase/migrations/001_initial_schema.sql`
 2. `supabase/migrations/002_followups_and_settings.sql`
 3. `supabase/migrations/003_security_and_booking_constraints.sql`
+4. `supabase/migrations/004_customer_auth_and_constraints.sql`
+
+### Authentication Routes
+- **Customer-Facing**: `/` (Home + AI Chatbot), `/services`, `/about`, `/contact`, `/login`, `/signup`, `/forgot-password`, `/portal` (My Enquiries & Consultations)
+- **CRM Staff (Invite-Only)**: `/crm/login`, `/crm` (Protected 7-page CRM Dashboard)
 
 ---
 
