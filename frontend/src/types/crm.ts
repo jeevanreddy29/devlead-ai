@@ -7,6 +7,42 @@ export type LeadStatus =
   | "won"
   | "lost";
 
+export type WorkflowStage =
+  | "lead_created"
+  | "lead_qualified"
+  | "followup_drafted"
+  | "followup_approved"
+  | "consultation_scheduled"
+  | "proposal_generated"
+  | "deal_won"
+  | "deal_lost";
+
+export interface LeadNote {
+  id: string;
+  lead_id: string;
+  staff_id: string | null;
+  author_name: string;
+  content: string;
+  created_at: string;
+}
+
+export interface LeadActivity {
+  id: string;
+  lead_id: string | null;
+  actor_type: string;
+  action: string;
+  details_json: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface StaffMember {
+  id: string;
+  email: string;
+  full_name: string;
+  role: "admin" | "sales" | "viewer";
+  is_active: boolean;
+}
+
 export interface Lead {
   id: string;
   customer_id: string | null;
@@ -20,6 +56,7 @@ export interface Lead {
   temperature: LeadTemperature;
   score_reason: string | null;
   status: LeadStatus;
+  workflow_stage?: WorkflowStage;
   assigned_staff_id: string | null;
   created_at: string;
   updated_at: string;

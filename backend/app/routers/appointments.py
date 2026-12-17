@@ -112,6 +112,10 @@ def book_appointment(
         }
         demo_store.appointments.append(appt)
         if payload.lead_id:
+            for l in demo_store.leads:
+                if l["id"] == payload.lead_id:
+                    l["workflow_stage"] = "consultation_scheduled"
+                    l["updated_at"] = now
             demo_store.activities.append(
                 {
                     "id": str(uuid.uuid4()),
@@ -165,6 +169,10 @@ def book_appointment(
                 detail="This time slot overlaps an existing booking. Please choose another.",
             ) from exc
         raise
+    if payload.lead_id:
+        supabase.table("leads").update({"workflow_stage": "consultation_scheduled"}).eq(
+            "id", payload.lead_id
+        ).execute()
     return appt
 
 

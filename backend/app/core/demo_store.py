@@ -91,6 +91,7 @@ class DemoStore:
                 "temperature": "hot",
                 "score_reason": "Clear service category identified (ecommerce); Strong project budget (₹150,000); Near-term launch timeline (6 weeks); Contact details provided",
                 "status": "qualified",
+                "workflow_stage": "consultation_scheduled",
                 "assigned_staff_id": None,
                 "created_at": _now_iso(-48),
                 "updated_at": _now_iso(-2),
@@ -113,6 +114,7 @@ class DemoStore:
                 "temperature": "hot",
                 "score_reason": "Clear service category identified (mobile_app); Strong project budget (₹500,000); Near-term launch timeline (3 months)",
                 "status": "proposal_sent",
+                "workflow_stage": "proposal_generated",
                 "assigned_staff_id": None,
                 "created_at": _now_iso(-24),
                 "updated_at": _now_iso(-5),
@@ -135,6 +137,7 @@ class DemoStore:
                 "temperature": "warm",
                 "score_reason": "Clear service category identified (ai_ml); Budget not yet provided; Timeline not yet confirmed",
                 "status": "qualifying",
+                "workflow_stage": "followup_drafted",
                 "assigned_staff_id": None,
                 "created_at": _now_iso(-12),
                 "updated_at": _now_iso(-12),
@@ -252,6 +255,17 @@ class DemoStore:
                 "created_by": None,
                 "created_at": _now_iso(-6),
                 "updated_at": _now_iso(-6),
+            }
+        ]
+
+        self.lead_notes: list[dict[str, Any]] = [
+            {
+                "id": str(uuid.uuid4()),
+                "lead_id": l1,
+                "staff_id": "00000000-0000-0000-0000-000000000099",
+                "author_name": "Demo Sales Lead",
+                "content": "Client prefers Razorpay UPI + Shopify-style catalog.",
+                "created_at": _now_iso(-24),
             }
         ]
 

@@ -22,7 +22,7 @@ import type {
   Customer,
   FollowUp,
   Lead,
-  LeadStatus,
+  StaffMember,
 } from "../types/crm";
 import { DashboardTab } from "./crm/DashboardTab";
 import { LeadsTab } from "./crm/LeadsTab";
@@ -62,13 +62,14 @@ export function CrmLayout() {
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
+  const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [l, c, conv, appt, fu, an, st] = await Promise.all([
+      const [l, c, conv, appt, fu, an, st, staff] = await Promise.all([
         apiFetch<Lead[]>("/api/v1/leads"),
         apiFetch<Customer[]>("/api/v1/customers"),
         apiFetch<ConversationSummary[]>("/api/v1/conversations"),
@@ -76,6 +77,7 @@ export function CrmLayout() {
         apiFetch<FollowUp[]>("/api/v1/followups"),
         apiFetch<AnalyticsSummary>("/api/v1/analytics/summary"),
         apiFetch<CompanySettings>("/api/v1/settings"),
+        apiFetch<StaffMember[]>("/api/v1/staff"),
       ]);
       setLeads(l);
       setCustomers(c);
@@ -84,6 +86,7 @@ export function CrmLayout() {
       setFollowUps(fu);
       setAnalytics(an);
       setSettings(st);
+      setStaffList(staff);
     } finally {
       setLoading(false);
     }
@@ -98,10 +101,10 @@ export function CrmLayout() {
     navigate("/crm/login");
   }
 
-  async function handleUpdateLeadStatus(leadId: string, status: LeadStatus) {
+  async function handleUpdateLead(leadId: string, updates: Partial<Lead>) {
     const updated = await apiFetch<Lead>(`/api/v1/leads/${leadId}`, {
       method: "PATCH",
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(updates),
     });
     setSelectedLead(updated);
     await loadAll();
@@ -246,9 +249,10 @@ export function CrmLayout() {
             <LeadsTab
               leads={leads}
               customers={customers}
+              staffList={staffList}
               selectedLead={selectedLead}
               onSelectLead={setSelectedLead}
-              onUpdateStatus={handleUpdateLeadStatus}
+              onUpdateLead={handleUpdateLead}
             />
           )}
           {activeTab === "inbox" && (
@@ -270,7 +274,13 @@ export function CrmLayout() {
           )}
           {activeTab === "analytics" && <AnalyticsTab analytics={analytics} />}
           {activeTab === "settings" && (
-            <SettingsTab settings={settings} onSave={handleSaveSettings} />
+            <SettingsTab
+              settings={settings}
+              staffList={staffList}
+              isAdmin={staffProfile?.role === "admin"}
+              onSave={handleSaveSettings}
+              onRefresh={loadAll}
+            />
           )}
         </main>
       </div>

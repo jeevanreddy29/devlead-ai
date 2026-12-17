@@ -17,13 +17,19 @@ class LinkVisitorRequest(BaseModel):
     visitor_token: str
 
 
+class CustomerSelfUpdate(BaseModel):
+    full_name: str | None = None
+    phone: str | None = None
+    company_name: str | None = None
+
+
 @router.get("/me")
 def get_my_customer_portal(
     customer: CustomerUser = Depends(get_current_customer),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Return the authenticated customer's own profile, leads, conversations, and appointments."""
-    if settings.demo_mode and not settings.has_supabase:
+    if settings.is_demo_active:
         profile = next((c for c in demo_store.customers if c["id"] == customer.customer_id), None)
         leads = [l for l in demo_store.leads if l.get("customer_id") == customer.customer_id]
         convs = [c for c in demo_store.conversations if c.get("customer_id") == customer.customer_id]
@@ -76,20 +82,145 @@ def get_my_customer_portal(
     }
 
 
+@router.patch("/me")
+def update_my_customer_profile(
+    payload: CustomerSelfUpdate,
+    customer: CustomerUser = Depends(get_current_customer),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Allow an authenticated customer to update their own contact/company details."""
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No updates provided.")
+
+    if settings.is_demo_active:
+        for c in demo_store.customers:
+            if c["id"] == customer.customer_id:
+                c.update(updates)
+                c["updated_at"] = datetime.now(timezone.utc).isoformat()
+                return c
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found.")
+
+    supabase = get_supabase_admin()
+    res = supabase.table("customers").update(updates).eq("id", customer.customer_id).execute()
+    return res.data[0]
+
+
+@router.get("/me/conversations/{conversation_id}/messages")
+def get_my_conversation_messages(
+    conversation_id: str,
+    customer: CustomerUser = Depends(get_current_customer),
+    settings: Settings = Depends(get_settings),
+) -> list[dict[str, Any]]:
+    """Return messages for a conversation owned by the authenticated customer."""
+    if settings.is_demo_active:
+        conv = next((c for c in demo_store.conversations if c["id"] == conversation_id), None)
+        if not conv or conv.get("customer_id") != customer.customer_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+        return [
+            m
+            for m in sorted(demo_store.messages, key=lambda x: x["created_at"])
+            if m["conversation_id"] == conversation_id
+        ]
+
+    supabase = get_supabase_admin()
+    conv_res = (
+        supabase.table("conversations")
+        .select("id, customer_id")
+        .eq("id", conversation_id)
+        .limit(1)
+        .execute()
+    )
+    if not conv_res.data or conv_res.data[0].get("customer_id") != customer.customer_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
+    return (
+        supabase.table("messages")
+        .select("*")
+        .eq("conversation_id", conversation_id)
+        .order("created_at", desc=False)
+        .execute()
+        .data
+    )
+
+
+@router.post("/me/appointments/{appointment_id}/cancel")
+def cancel_my_appointment(
+    appointment_id: str,
+    customer: CustomerUser = Depends(get_current_customer),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Allow an authenticated customer to cancel their own scheduled consultation."""
+    if settings.is_demo_active:
+        for appt in demo_store.appointments:
+            if appt["id"] == appointment_id:
+                if appt.get("customer_id") != customer.customer_id:
+                    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+                appt["status"] = "cancelled"
+                appt["updated_at"] = datetime.now(timezone.utc).isoformat()
+                return appt
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found.")
+
+    supabase = get_supabase_admin()
+    appt_res = (
+        supabase.table("appointments")
+        .select("*")
+        .eq("id", appointment_id)
+        .limit(1)
+        .execute()
+    )
+    if not appt_res.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found.")
+    if appt_res.data[0].get("customer_id") != customer.customer_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
+    return (
+        supabase.table("appointments")
+        .update({"status": "cancelled"})
+        .eq("id", appointment_id)
+        .execute()
+        .data[0]
+    )
+
+
+@router.delete("/me")
+def delete_my_customer_account(
+    customer: CustomerUser = Depends(get_current_customer),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Delete the authenticated customer's personal data and auth user."""
+    if settings.is_demo_active:
+        demo_store.customers = [c for c in demo_store.customers if c["id"] != customer.customer_id]
+        return {"deleted": True}
+
+    supabase = get_supabase_admin()
+    supabase.table("customers").delete().eq("id", customer.customer_id).execute()
+    try:
+        supabase.auth.admin.delete_user(customer.auth_user_id)
+    except Exception:
+        pass
+    return {"deleted": True}
+
+
 @router.post("/me/link-visitor")
 def link_visitor_to_customer(
     payload: LinkVisitorRequest,
     customer: CustomerUser = Depends(get_current_customer),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
-    """Link an anonymous browser visitor_token's enquiries to the authenticated customer."""
-    if settings.demo_mode and not settings.has_supabase:
+    """Securely link an unclaimed anonymous visitor_token's enquiries to the authenticated customer."""
+    if settings.is_demo_active:
         visitor = next(
             (v for v in demo_store.visitors if v["visitor_token"] == payload.visitor_token),
             None,
         )
         if not visitor:
             return {"linked": False, "updated_leads": 0}
+        if visitor.get("linked_customer_id") and visitor["linked_customer_id"] != customer.customer_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Visitor session already belongs to another customer.",
+            )
         visitor["linked_customer_id"] = customer.customer_id
         count = 0
         for lead in demo_store.leads:
@@ -112,6 +243,12 @@ def link_visitor_to_customer(
     if not vis_res.data:
         return {"linked": False, "updated_leads": 0}
     visitor = vis_res.data[0]
+    if visitor.get("linked_customer_id") and visitor["linked_customer_id"] != customer.customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Visitor session already belongs to another customer.",
+        )
+
     supabase.table("visitors").update({"linked_customer_id": customer.customer_id}).eq(
         "id", visitor["id"]
     ).execute()
@@ -131,7 +268,7 @@ def list_customers(
     _: StaffUser = Depends(get_current_staff),
     settings: Settings = Depends(get_settings),
 ) -> list[CustomerResponse]:
-    if settings.demo_mode and not settings.has_supabase:
+    if settings.is_demo_active:
         rows = sorted(demo_store.customers, key=lambda c: c["created_at"], reverse=True)
         return [CustomerResponse(**row) for row in rows[offset : offset + limit]]
 
@@ -152,7 +289,7 @@ def create_customer(
     _: StaffUser = Depends(require_roles("admin", "sales")),
     settings: Settings = Depends(get_settings),
 ) -> CustomerResponse:
-    if settings.demo_mode and not settings.has_supabase:
+    if settings.is_demo_active:
         now = datetime.now(timezone.utc).isoformat()
         row = {
             "id": str(uuid.uuid4()),
@@ -174,7 +311,7 @@ def get_customer(
     _: StaffUser = Depends(get_current_staff),
     settings: Settings = Depends(get_settings),
 ) -> CustomerResponse:
-    if settings.demo_mode and not settings.has_supabase:
+    if settings.is_demo_active:
         for c in demo_store.customers:
             if c["id"] == customer_id:
                 return CustomerResponse(**c)
@@ -198,7 +335,7 @@ def update_customer(
     if not updates:
         return get_customer(customer_id)
 
-    if settings.demo_mode and not settings.has_supabase:
+    if settings.is_demo_active:
         for c in demo_store.customers:
             if c["id"] == customer_id:
                 c.update(updates)

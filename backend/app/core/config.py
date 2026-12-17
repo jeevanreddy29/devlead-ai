@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     def has_gemini(self) -> bool:
         return bool(self.gemini_api_key)
 
+    @property
+    def is_demo_active(self) -> bool:
+        """Disable demo mode automatically in production environments."""
+        if self.app_env.lower() == "production":
+            return False
+        return self.demo_mode and not self.has_supabase
+
 
 @lru_cache
 def get_settings() -> Settings:

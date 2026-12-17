@@ -207,3 +207,37 @@ def test_rbac_role_enforcement() -> None:
         assert "leads" in portal.json()
     finally:
         app.dependency_overrides.clear()
+
+
+def test_production_disables_demo_mode_and_advanced_crm_features() -> None:
+    prod_settings = Settings(app_env="production", demo_mode=True, supabase_url="", supabase_service_role_key="")
+    assert prod_settings.is_demo_active is False
+
+    demo_store.reset()
+    app.dependency_overrides[get_settings] = get_demo_settings
+    client = TestClient(app)
+    try:
+        lead_id = demo_store.leads[0]["id"]
+
+        # Lead notes
+        note_res = client.post(f"/api/v1/leads/{lead_id}/notes", json={"content": "Needs UPI integration"})
+        assert note_res.status_code == 201
+        notes = client.get(f"/api/v1/leads/{lead_id}/notes").json()
+        assert any("UPI integration" in n["content"] for n in notes)
+
+        # CSV export
+        csv_res = client.get("/api/v1/leads/export/csv")
+        assert csv_res.status_code == 200
+        assert "workflow_stage" in csv_res.text
+
+        # AI proposal generation advances workflow_stage
+        prop_res = client.post(f"/api/v1/leads/{lead_id}/proposal")
+        assert prop_res.status_code == 200
+        assert prop_res.json()["workflow_stage"] == "proposal_generated"
+
+        # Customer profile edit
+        patch_cust = client.patch("/api/v1/customers/me", json={"company_name": "UrbanThreads Pro"})
+        assert patch_cust.status_code == 200
+        assert patch_cust.json()["company_name"] == "UrbanThreads Pro"
+    finally:
+        app.dependency_overrides.clear()

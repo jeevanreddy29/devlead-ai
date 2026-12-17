@@ -48,6 +48,16 @@ class CustomerResponse(BaseModel):
 # --- Leads ---
 LeadTemperature = Literal["hot", "warm", "cold"]
 LeadStatus = Literal["new", "qualifying", "qualified", "proposal_sent", "won", "lost"]
+WorkflowStage = Literal[
+    "lead_created",
+    "lead_qualified",
+    "followup_drafted",
+    "followup_approved",
+    "consultation_scheduled",
+    "proposal_generated",
+    "deal_won",
+    "deal_lost",
+]
 
 
 class LeadCreate(BaseModel):
@@ -62,6 +72,7 @@ class LeadCreate(BaseModel):
     temperature: LeadTemperature = "cold"
     score_reason: str | None = None
     status: LeadStatus = "new"
+    workflow_stage: WorkflowStage = "lead_created"
 
 
 class LeadUpdate(BaseModel):
@@ -75,6 +86,7 @@ class LeadUpdate(BaseModel):
     temperature: LeadTemperature | None = None
     score_reason: str | None = None
     status: LeadStatus | None = None
+    workflow_stage: WorkflowStage | None = None
     assigned_staff_id: str | None = None
 
 
@@ -91,6 +103,7 @@ class LeadResponse(BaseModel):
     temperature: LeadTemperature
     score_reason: str | None = None
     status: LeadStatus
+    workflow_stage: WorkflowStage = "lead_created"
     assigned_staff_id: str | None = None
     created_at: datetime
     updated_at: datetime

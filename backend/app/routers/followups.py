@@ -99,10 +99,11 @@ def draft_followup(
             "updated_at": now,
         }
         demo_store.follow_ups.append(draft)
+        lead["workflow_stage"] = "followup_drafted"
         return draft
 
     supabase = get_supabase_admin()
-    return (
+    created = (
         supabase.table("follow_ups")
         .insert(
             {
@@ -118,6 +119,10 @@ def draft_followup(
         .execute()
         .data[0]
     )
+    supabase.table("leads").update({"workflow_stage": "followup_drafted"}).eq(
+        "id", payload.lead_id
+    ).execute()
+    return created
 
 
 def _send_via_resend(
@@ -183,6 +188,9 @@ def send_followup(
             followup["sent_at"] = None
 
         followup["updated_at"] = now
+        for l in demo_store.leads:
+            if l["id"] == followup["lead_id"]:
+                l["workflow_stage"] = "followup_approved"
         demo_store.activities.append(
             {
                 "id": str(uuid.uuid4()),

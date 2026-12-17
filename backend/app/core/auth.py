@@ -83,7 +83,7 @@ def get_current_staff(
     settings: Settings = Depends(get_settings),
 ) -> StaffUser:
     """Ensure the request comes from an active CRM staff member."""
-    if settings.demo_mode and not settings.has_supabase:
+    if settings.is_demo_active:
         return StaffUser(
             user_id="00000000-0000-0000-0000-000000000099",
             email="demo@devlead.ai",
@@ -153,7 +153,7 @@ def get_current_customer(
     settings: Settings = Depends(get_settings),
 ) -> CustomerUser:
     """Authenticate a registered customer via Supabase Auth and ensure a linked customer profile."""
-    if settings.demo_mode and not settings.has_supabase:
+    if settings.is_demo_active:
         c = demo_store.customers[0]
         return CustomerUser(
             auth_user_id="demo-auth-customer-1",

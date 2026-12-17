@@ -1,6 +1,12 @@
+import csv
 from datetime import datetime, timezone
+import io
 import uuid
+from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
+from google import genai
+from pydantic import BaseModel, Field
 
 from app.core.auth import StaffUser, get_current_staff, require_roles
 from app.core.config import Settings, get_settings
@@ -9,6 +15,67 @@ from app.core.supabase_client import get_supabase_admin
 from app.schemas.crm import LeadCreate, LeadResponse, LeadStatus, LeadTemperature, LeadUpdate
 
 router = APIRouter(prefix="/api/v1/leads", tags=["leads"])
+
+
+class LeadNoteCreate(BaseModel):
+    content: str = Field(..., min_length=1, max_length=2000)
+
+
+@router.get("/export/csv")
+def export_leads_csv(
+    _: StaffUser = Depends(get_current_staff),
+    settings: Settings = Depends(get_settings),
+) -> StreamingResponse:
+    """Export CRM leads to a downloadable CSV file."""
+    if settings.is_demo_active:
+        rows = sorted(demo_store.leads, key=lambda r: r["created_at"], reverse=True)
+    else:
+        supabase = get_supabase_admin()
+        rows = (
+            supabase.table("leads")
+            .select("*")
+            .order("created_at", desc=True)
+            .execute()
+            .data
+        )
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "id",
+            "service_type",
+            "budget_inr",
+            "budget_text",
+            "timeline",
+            "lead_score",
+            "temperature",
+            "status",
+            "workflow_stage",
+            "created_at",
+        ]
+    )
+    for r in rows:
+        writer.writerow(
+            [
+                r.get("id"),
+                r.get("service_type"),
+                r.get("budget_inr"),
+                r.get("budget_text"),
+                r.get("timeline"),
+                r.get("lead_score"),
+                r.get("temperature"),
+                r.get("status"),
+                r.get("workflow_stage", "lead_created"),
+                r.get("created_at"),
+            ]
+        )
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=devlead-leads.csv"},
+    )
 
 
 @router.get("", response_model=list[LeadResponse])
@@ -20,7 +87,7 @@ def list_leads(
     _: StaffUser = Depends(get_current_staff),
     settings: Settings = Depends(get_settings),
 ) -> list[LeadResponse]:
-    if settings.demo_mode and not settings.has_supabase:
+    if settings.is_demo_active:
         rows = demo_store.leads
         if temperature:
             rows = [r for r in rows if r["temperature"] == temperature]
@@ -45,7 +112,7 @@ def create_lead(
     staff: StaffUser = Depends(require_roles("admin", "sales")),
     settings: Settings = Depends(get_settings),
 ) -> LeadResponse:
-    if settings.demo_mode and not settings.has_supabase:
+    if settings.is_demo_active:
         now = datetime.now(timezone.utc).isoformat()
         lead = {
             "id": str(uuid.uuid4()),
@@ -91,7 +158,7 @@ def get_lead(
     _: StaffUser = Depends(get_current_staff),
     settings: Settings = Depends(get_settings),
 ) -> LeadResponse:
-    if settings.demo_mode and not settings.has_supabase:
+    if settings.is_demo_active:
         for row in demo_store.leads:
             if row["id"] == lead_id:
                 return LeadResponse(**row)
@@ -108,9 +175,9 @@ def get_lead(
 def get_lead_activities(
     lead_id: str,
     _: StaffUser = Depends(get_current_staff),
-) -> list[dict]:
-    settings = get_settings()
-    if settings.demo_mode and not settings.has_supabase:
+    settings: Settings = Depends(get_settings),
+) -> list[dict[str, Any]]:
+    if settings.is_demo_active:
         return [
             a
             for a in sorted(demo_store.activities, key=lambda x: x["created_at"], reverse=True)
@@ -118,14 +185,140 @@ def get_lead_activities(
         ]
 
     supabase = get_supabase_admin()
-    res = (
+    return (
         supabase.table("activities")
         .select("*")
         .eq("lead_id", lead_id)
         .order("created_at", desc=True)
         .execute()
+        .data
     )
-    return res.data
+
+
+@router.get("/{lead_id}/notes")
+def list_lead_notes(
+    lead_id: str,
+    _: StaffUser = Depends(get_current_staff),
+    settings: Settings = Depends(get_settings),
+) -> list[dict[str, Any]]:
+    if settings.is_demo_active:
+        return [
+            n
+            for n in sorted(demo_store.lead_notes, key=lambda x: x["created_at"], reverse=True)
+            if n["lead_id"] == lead_id
+        ]
+    supabase = get_supabase_admin()
+    return (
+        supabase.table("lead_notes")
+        .select("*")
+        .eq("lead_id", lead_id)
+        .order("created_at", desc=True)
+        .execute()
+        .data
+    )
+
+
+@router.post("/{lead_id}/notes", status_code=status.HTTP_201_CREATED)
+def add_lead_note(
+    lead_id: str,
+    payload: LeadNoteCreate,
+    staff: StaffUser = Depends(require_roles("admin", "sales")),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    now = datetime.now(timezone.utc).isoformat()
+    if settings.is_demo_active:
+        note = {
+            "id": str(uuid.uuid4()),
+            "lead_id": lead_id,
+            "staff_id": staff.id,
+            "author_name": staff.full_name,
+            "content": payload.content.strip(),
+            "created_at": now,
+        }
+        demo_store.lead_notes.append(note)
+        demo_store.activities.append(
+            {
+                "id": str(uuid.uuid4()),
+                "lead_id": lead_id,
+                "customer_id": None,
+                "actor_type": "staff",
+                "actor_id": staff.id,
+                "action": "note_added",
+                "details_json": {"author": staff.full_name},
+                "created_at": now,
+            }
+        )
+        return note
+
+    supabase = get_supabase_admin()
+    note = (
+        supabase.table("lead_notes")
+        .insert(
+            {
+                "lead_id": lead_id,
+                "staff_id": staff.id,
+                "author_name": staff.full_name,
+                "content": payload.content.strip(),
+            }
+        )
+        .execute()
+        .data[0]
+    )
+    supabase.table("activities").insert(
+        {
+            "lead_id": lead_id,
+            "actor_type": "staff",
+            "actor_id": staff.id,
+            "action": "note_added",
+            "details_json": {"author": staff.full_name},
+        }
+    ).execute()
+    return note
+
+
+@router.post("/{lead_id}/proposal")
+def generate_lead_proposal(
+    lead_id: str,
+    staff: StaffUser = Depends(require_roles("admin", "sales")),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Generate a structured project proposal draft and advance workflow_stage to proposal_generated."""
+    lead_obj = get_lead(lead_id, staff, settings)
+    service_label = lead_obj.service_type.replace("_", " ").title()
+    proposal = (
+        f"# Project Proposal: {service_label}\n\n"
+        f"**Estimated Budget**: {lead_obj.budget_text or 'To be finalized after discovery'}\n"
+        f"**Target Timeline**: {lead_obj.timeline or '4–8 weeks'}\n\n"
+        f"## Scope & Deliverables\n"
+        f"- Architecture & UI/UX design\n"
+        f"- Core {service_label} development & API integration\n"
+        f"- QA testing, deployment, and handover\n\n"
+        f"Prepared by {staff.full_name} · DevLead Studio"
+    )
+
+    if settings.has_gemini:
+        try:
+            client = genai.Client(api_key=settings.gemini_api_key)
+            resp = client.models.generate_content(
+                model=settings.gemini_model,
+                contents=(
+                    f"Write a concise markdown software project proposal (max 200 words) for:\n"
+                    f"Service: {service_label}\nBudget: {lead_obj.budget_text}\n"
+                    f"Timeline: {lead_obj.timeline}\nRequirements: {lead_obj.requirements_json}"
+                ),
+            )
+            if resp.text:
+                proposal = resp.text.strip()
+        except Exception:
+            pass
+
+    update_lead(
+        lead_id,
+        LeadUpdate(status="proposal_sent", workflow_stage="proposal_generated"),
+        staff,
+        settings,
+    )
+    return {"lead_id": lead_id, "workflow_stage": "proposal_generated", "proposal_markdown": proposal}
 
 
 @router.patch("/{lead_id}", response_model=LeadResponse)
@@ -139,7 +332,12 @@ def update_lead(
     if not updates:
         return get_lead(lead_id, staff, settings)
 
-    if settings.demo_mode and not settings.has_supabase:
+    if updates.get("status") == "won" and "workflow_stage" not in updates:
+        updates["workflow_stage"] = "deal_won"
+    elif updates.get("status") == "lost" and "workflow_stage" not in updates:
+        updates["workflow_stage"] = "deal_lost"
+
+    if settings.is_demo_active:
         for lead in demo_store.leads:
             if lead["id"] == lead_id:
                 lead.update(updates)

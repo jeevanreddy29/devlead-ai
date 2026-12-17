@@ -315,6 +315,7 @@ def send_chat_message(
                     "temperature": qualification.temperature,
                     "score_reason": qualification.score_reason,
                     "status": "qualified" if qualification.temperature == "hot" else "qualifying",
+                    "workflow_stage": "lead_qualified" if qualification.score >= warm_t else "lead_created",
                     "updated_at": now,
                 }
             )
@@ -542,6 +543,7 @@ def send_chat_message(
             "temperature": qualification.temperature,
             "score_reason": qualification.score_reason,
             "status": "qualified" if qualification.temperature == "hot" else "qualifying",
+            "workflow_stage": "lead_qualified" if qualification.score >= 40 else "lead_created",
         }
     ).eq("id", conv["lead_id"]).execute()
 
