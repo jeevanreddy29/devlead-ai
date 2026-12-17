@@ -32,7 +32,14 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        origins = [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
+        if "https://devlead-ai.vercel.app" not in origins:
+            origins.append("https://devlead-ai.vercel.app")
+        return origins
 
     @property
     def has_supabase(self) -> bool:
