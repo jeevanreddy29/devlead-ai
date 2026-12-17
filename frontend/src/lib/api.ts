@@ -11,7 +11,7 @@ export async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  if (supabase) {
+  if (!headers.has("Authorization") && supabase) {
     const {
       data: { session },
     } = await supabase.auth.getSession();
@@ -20,10 +20,20 @@ export async function apiFetch<T>(
     }
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    // Retry once after 3s in case Render free-tier instance is waking from sleep
+    await new Promise((r) => setTimeout(r, 3000));
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+    });
+  }
 
   if (!response.ok) {
     const text = await response.text();
