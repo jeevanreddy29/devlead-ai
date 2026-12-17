@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, FileText, MessageSquarePlus, Search, X } from "lucide-react";
-import { apiFetch } from "../../lib/api";
+import { apiFetch, getApiBaseUrl } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 import type {
   Customer,
@@ -57,7 +57,7 @@ export function LeadsTab({
   }, [selectedLead]);
 
   async function handleExportCsv() {
-    const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+    const baseUrl = getApiBaseUrl();
     const headers: Record<string, string> = {};
     if (supabase) {
       const {
