@@ -10,13 +10,18 @@ export interface StaffProfile {
   role: "admin" | "sales" | "viewer";
 }
 
+export interface StaffVerifyResult {
+  profile: StaffProfile | null;
+  error: string | null;
+}
+
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
   staffProfile: StaffProfile | null;
   staffError: string | null;
   loading: boolean;
-  refreshStaffProfile: () => Promise<StaffProfile | null>;
+  refreshStaffProfile: (overrideToken?: string) => Promise<StaffVerifyResult>;
   signOut: () => Promise<void>;
 }
 
@@ -26,7 +31,7 @@ const AuthContext = createContext<AuthContextValue>({
   staffProfile: null,
   staffError: null,
   loading: true,
-  refreshStaffProfile: async () => null,
+  refreshStaffProfile: async () => ({ profile: null, error: null }),
   signOut: async () => {},
 });
 
@@ -37,19 +42,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [staffError, setStaffError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const refreshStaffProfile = useCallback(async (): Promise<StaffProfile | null> => {
-    try {
-      const profile = await apiFetch<StaffProfile>("/api/v1/staff/me");
-      setStaffProfile(profile);
-      setStaffError(null);
-      return profile;
-    } catch (err) {
-      setStaffProfile(null);
-      const msg = err instanceof Error ? err.message : "Failed to verify staff profile";
-      setStaffError(msg);
-      return null;
-    }
-  }, []);
+  const refreshStaffProfile = useCallback(
+    async (overrideToken?: string): Promise<StaffVerifyResult> => {
+      try {
+        const headers: Record<string, string> = {};
+        if (overrideToken) {
+          headers["Authorization"] = `Bearer ${overrideToken}`;
+        }
+        const profile = await apiFetch<StaffProfile>("/api/v1/staff/me", { headers });
+        setStaffProfile(profile);
+        setStaffError(null);
+        return { profile, error: null };
+      } catch (err) {
+        setStaffProfile(null);
+        const msg = err instanceof Error ? err.message : "Failed to verify staff profile";
+        setStaffError(msg);
+        return { profile: null, error: msg };
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     let mounted = true;

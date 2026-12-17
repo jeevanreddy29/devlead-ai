@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { Navbar } from "../components/Navbar";
 import { Footer } from "../components/Footer";
 import { useAuth } from "../contexts/AuthContext";
@@ -10,13 +10,14 @@ type Mode = "login" | "forgot" | "set_new";
 
 export function CrmLoginPage() {
   const navigate = useNavigate();
-  const { refreshStaffProfile, staffError } = useAuth();
+  const { refreshStaffProfile } = useAuth();
   const [mode, setMode] = useState<Mode>(() =>
     window.location.hash.includes("type=recovery") ? "set_new" : "login"
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -42,7 +43,7 @@ export function CrmLoginPage() {
     }
     setError(null);
     setLoading(true);
-    const { error: signInErr } = await supabase.auth.signInWithPassword({
+    const { data, error: signInErr } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
@@ -51,15 +52,17 @@ export function CrmLoginPage() {
       setLoading(false);
       return;
     }
-    const staff = await refreshStaffProfile();
+    const { profile: staff, error: verifyErr } = await refreshStaffProfile(
+      data.session?.access_token
+    );
     setLoading(false);
     if (!staff) {
-      if (staffError && staffError.toLowerCase().includes("failed to fetch")) {
+      if (verifyErr && verifyErr.toLowerCase().includes("failed to fetch")) {
         setError(
-          `Cannot reach backend API (${import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"}). Check VITE_API_BASE_URL in Vercel and CORS_ORIGINS in Render.`
+          `Cannot reach backend API (${import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"}). Please wait 30s if Render is waking up and try again.`
         );
       } else {
-        setError(staffError || "This account is not registered as CRM staff. Contact an administrator.");
+        setError(verifyErr || "This account is not registered as CRM staff. Contact an administrator.");
       }
       await supabase.auth.signOut();
       return;
@@ -95,7 +98,7 @@ export function CrmLoginPage() {
       setError(err.message);
       return;
     }
-    const staff = await refreshStaffProfile();
+    const { profile: staff } = await refreshStaffProfile();
     setLoading(false);
     if (!staff) {
       setError("Password updated, but this email is not registered in staff_profiles.");
@@ -176,13 +179,23 @@ export function CrmLoginPage() {
                   Forgot password?
                 </button>
               </div>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-white"
-              />
+              <div className="relative mt-1.5">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pl-3.5 pr-10 text-sm text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-white"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
           )}
 
@@ -191,14 +204,24 @@ export function CrmLoginPage() {
               <label className="text-xs font-medium text-slate-300">
                 New Password (min 6 chars)
               </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-white"
-              />
+              <div className="relative mt-1.5">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pl-3.5 pr-10 text-sm text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-white"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
           )}
 
