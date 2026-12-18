@@ -68,7 +68,7 @@ export function ChatWidget() {
   const [consentGiven, setConsentGiven] = useState<boolean>(
     () => localStorage.getItem("devlead_consent") === "true"
   );
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
 
   // Restore returning visitor conversation on mount
   useEffect(() => {
@@ -99,7 +99,9 @@ export function ChatWidget() {
   }, []);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
   }, [messages, slots, bookedSlot]);
 
   function handleConsentChange(checked: boolean) {
@@ -272,7 +274,10 @@ export function ChatWidget() {
       )}
 
       {/* Messages */}
-      <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden p-4">
+      <div
+        ref={messagesContainerRef}
+        className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden p-4"
+      >
         {messages.map((m) => (
           <div
             key={m.id}
@@ -339,8 +344,6 @@ export function ChatWidget() {
             Consultation booked for {bookedSlot}
           </div>
         )}
-
-        <div ref={bottomRef} />
       </div>
 
       {/* Quick Prompts (wrapped cleanly — no horizontal overflow) */}
